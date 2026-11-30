@@ -1,0 +1,4 @@
+data/
+loom
+*.db*
+*.log

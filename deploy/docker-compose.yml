@@ -1,0 +1,27 @@
+services:
+  loom:
+    build:
+      context: ../server
+      dockerfile: ../deploy/Dockerfile
+    restart: unless-stopped
+    environment:
+      LOOM_ENV: production
+      LOOM_SECRET: ${LOOM_SECRET:?set LOOM_SECRET}
+      LOOM_KEY_PEPPER: ${LOOM_KEY_PEPPER:?set LOOM_KEY_PEPPER}
+    volumes:
+      - ./data/loom:/data
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - loom
+    environment:
+      LOOM_DOMAIN: ${LOOM_DOMAIN:?set LOOM_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy:/data
+      - ./data/caddy-config:/config

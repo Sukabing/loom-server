@@ -1,0 +1,30 @@
+[Unit]
+Description=Loom chat server
+After=network.target
+
+[Service]
+Type=simple
+User=loom
+Group=loom
+StateDirectory=loom loom/upload-tmp
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/loom
+EnvironmentFile=/etc/loom/server.env
+Environment=LOOM_ENV=production
+Environment=GOMEMLIMIT=128MiB
+Environment=GOMAXPROCS=2
+Environment=TMPDIR=/var/lib/loom/upload-tmp
+ExecStart=/opt/loom/loom-server -addr 127.0.0.1:18080 -db /var/lib/loom/loom.db
+MemoryHigh=200M
+MemoryMax=300M
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

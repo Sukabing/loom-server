@@ -1,0 +1,6 @@
+# Replace this hostname with the public DNS name.
+loom.example.com {
+	@admin path /admin /admin/*
+	respond @admin 404
+	reverse_proxy 127.0.0.1:18080
+}

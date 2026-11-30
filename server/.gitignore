@@ -1,0 +1,6 @@
+loom
+data/
+*.db
+*.db-wal
+*.db-shm
+loom.exe

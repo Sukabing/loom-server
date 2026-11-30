@@ -1,0 +1,17 @@
+# 本机开发或验收使用。低内存 Arch 部署采用同目录的 loom.service。
+[Unit]
+Description=Loom chat server (local user)
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/loom-server
+EnvironmentFile=%h/.local/share/loom-server/server.env
+Environment=LOOM_ENV=production
+ExecStart=%h/.local/share/loom-server/bin/loom-server -addr 127.0.0.1:18080 -db %h/.local/share/loom-server/data/loom.db
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

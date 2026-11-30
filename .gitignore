@@ -1,0 +1,32 @@
+# 构建产物
+app/build/
+app/.dart_tool/
+app/.flutter-plugins*
+app/android/.gradle/
+app/android/local.properties
+app/ios/Pods/
+app/linux/flutter/ephemeral/
+
+# 服务端：二进制、库、上传的文件、管理令牌
+server/loom
+server/data/
+*.db
+*.db-shm
+*.db-wal
+*.db.bak-*
+
+# 分发包（体积大，放 release 就好）
+dist/
+
+# 杂项
+*.log
+.DS_Store
+
+# 部署配置、推送凭据和运行数据
+deploy/.env
+deploy/data/
+google-services.json
+*.jks
+*.keystore
+
+/loom-server
