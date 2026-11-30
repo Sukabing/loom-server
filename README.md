@@ -7,7 +7,11 @@ cd server
 go test ./...
 go build -trimpath -o ../loom-server .
 cd ..
-./loom-server -addr 127.0.0.1:18080
+umask 077
+./loom-server -addr 127.0.0.1:18080 -db server/data/loom.db
 ```
 
 部署、备份和恢复见 [单机部署指南](deploy/cloud/README.md)。账号 API 见 [接口说明](docs/account-id-api.md)。
+
+- [首次启动、创建账号与联调](docs/quickstart.md)
+- [AI 协作入口](AGENTS.md)
