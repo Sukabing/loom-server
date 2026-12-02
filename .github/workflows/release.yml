@@ -79,5 +79,5 @@ jobs:
         run: |
           set -euo pipefail
           find dist -type f | sort
-          gh release create "${{ github.ref_name }}" $(find dist -type f | sort) \
+          gh release create "${{ github.ref_name }}" bin/loom-server-tui $(find dist -type f | sort) \
             --generate-notes --title "${{ github.ref_name }}"

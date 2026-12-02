@@ -70,7 +70,9 @@ func TestFileReferencesRequireAccess(t *testing.T) {
 }
 
 func TestResourceBudgets(t *testing.T) {
-	server, handler, uid, _ := newUploadTestHandler(t, 1<<20)
+	server, _, uid, _ := newUploadTestHandler(t, 1<<20)
+	server.adminWebUI = true
+	handler := server.routes()
 	req := httptest.NewRequest(http.MethodPost, "/admin/api/login", strings.NewReader(`{"token":"`+strings.Repeat("x", 66<<10)+`"}`))
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)

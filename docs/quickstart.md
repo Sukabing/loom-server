@@ -17,11 +17,17 @@ mkdir -p server/data
 curl -fsS http://127.0.0.1:18080/health
 ```
 
-首次启动会把管理令牌写入数据库同目录的 `admin-token` 文件，除非你显式配置了令牌。在本机浏览器打开 `http://127.0.0.1:18080/admin`，从该文件读取令牌登录。管理令牌仅供管理员使用。
+在另一终端用 Node.js 22.13 或更高版本运行控制台：
+
+```sh
+./bin/loom-server-tui --token-file server/data/admin-token
+```
+
+首次启动默认把管理令牌写到数据库同目录的 `admin-token`。如果服务端通过 `LOOM_ADMIN_TOKEN` 配置令牌，TUI 也可以从该环境变量读取。可将控制台安装到 PATH 后直接运行 `loom-server-tui`。通过 `Tab` 切页、↑↓ 选择、Enter 打开操作菜单。浏览器 `/admin` 默认关闭，显式传入 `-admin-web-ui` 才会开放。
 
 ## 创建测试账号并联调
 
-1. 在管理台的「用户」页，为两个测试用户分别生成访问密钥。例如在显示名字段填 `Alice,Bob`，数量填 `2`，然后点「生成密钥」。明文密钥只显示一次，分别交给对应的测试人员。
+1. 在管理台的「用户」页，为两个测试用户分别生成访问密钥。按 Enter 选择「生成访问密钥」，分别填入 `Alice` 和 `Bob`。明文密钥只显示一次，分别交给对应的测试人员。
 2. 在两份客户端中填同一个服务端地址，用不同密钥登录。在客户端的「设置 → 账号 ID」领取各自的账号 ID。用账号 ID 添加好友，接受申请后双方各发一条消息并复查历史。[客户端安装与使用](https://github.com/Sukabing/loom-client/blob/main/docs/user-guide.md)
 3. 如需验证 DSH，另外签发插件专用密钥，按插件指南验证原测试会话收到回复。[Agent 安装与联调](https://github.com/Sukabing/loom-agent/blob/main/docs/install-agent.md)
 

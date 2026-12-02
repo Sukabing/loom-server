@@ -58,6 +58,7 @@ type Server struct {
 	typingOnce  sync.Once
 	typingClock func() time.Time // 只有测试会赋值，留空 = time.Now
 
+	adminWebUI bool
 	adminToken string    // 管理控制台令牌；空 = 控制台不可用
 	startedAt  time.Time // 启动时刻，控制台用它算已运行多久
 }
@@ -76,6 +77,7 @@ func main() {
 		logins    = flag.String("logins", "", "管理员：列出登录记录（账号 ID 或 uid:<n>，空或 - = 全部）")
 		debug     = flag.Bool("debug", false, "输出调试日志")
 
+		adminWebUI     = flag.Bool("admin-web-ui", false, "启用浏览器管理台（默认关闭，管理 API 始终可用）")
 		adminTokenFile = flag.String("admin-token", "", "管理控制台令牌（缺省用环境变量 LOOM_ADMIN_TOKEN 或 data/admin-token 文件）")
 
 		// M6 起固定单位置：一把密钥同一时刻只保持一个登录（新登录接管旧的）。
@@ -293,6 +295,7 @@ func main() {
 		hub:             NewHub(),
 		files:           fileStore,
 		adminToken:      adminToken,
+		adminWebUI:      *adminWebUI,
 		startedAt:       time.Now(),
 		mobilePush:      mobilePush,
 		storageWake:     make(chan struct{}, 1),
@@ -339,7 +342,10 @@ func main() {
 		slog.Info("健康检查: GET /health")
 		if s.adminToken != "" {
 			base := "http://127.0.0.1:" + portOf(*addr)
-			slog.Info("管理控制台: " + base + "/admin")
+			slog.Info("终端管理台", "command", "loom-server-tui --url "+base)
+			if s.adminWebUI {
+				slog.Info("浏览器管理台: " + base + "/admin")
+			}
 			if adminTokenPath != "" {
 				if adminNew {
 					slog.Info("管理令牌已生成", "path", adminTokenPath)

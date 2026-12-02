@@ -67,7 +67,7 @@ func (s *Server) adminOK(r *http.Request) bool {
 		return false
 	}
 	got := r.Header.Get(adminTokenHeader)
-	if got == "" {
+	if got == "" && s.adminWebUI {
 		if c, err := r.Cookie("loom_admin"); err == nil {
 			got = c.Value
 		}
@@ -78,18 +78,19 @@ func (s *Server) adminOK(r *http.Request) bool {
 	return subtle.ConstantTimeCompare([]byte(got), []byte(s.adminToken)) == 1
 }
 
-// adminGuard 包一层鉴权：页面本身放行（登录框在页面里），API 全要令牌。
+// adminGuard 要求管理 API 使用令牌。
 func (s *Server) adminGuard(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !s.adminOK(r) {
 			writeErr(w, 401, 3001, "需要管理令牌")
 			return
 		}
+		w.Header().Set("Cache-Control", "no-store")
 		next(w, r)
 	}
 }
 
-func (s *Server) adminRoutes(mux *http.ServeMux) {
+func (s *Server) adminWebRoutes(mux *http.ServeMux) {
 	// 页面不鉴权：令牌在页面里输入，这样打开就能用
 	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "text/html; charset=utf-8")
@@ -118,6 +119,12 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 		})
 		writeJSON(w, 200, map[string]any{"ok": true, "version": AppVersion, "milestone": Milestone})
 	})
+}
+
+func (s *Server) adminRoutes(mux *http.ServeMux) {
+	if s.adminWebUI {
+		s.adminWebRoutes(mux)
+	}
 
 	mux.HandleFunc("GET /admin/api/overview", s.adminGuard(s.handleAdminOverview))
 	mux.HandleFunc("GET /admin/api/users", s.adminGuard(s.handleAdminUsers))

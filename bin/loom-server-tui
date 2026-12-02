@@ -1,0 +1,278 @@
+#!/usr/bin/env node
+import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { emitKeypressEvents } from 'node:readline'
+import { parseArgs } from 'node:util'
+
+const usage = '用法：loom-server-tui [--url http://127.0.0.1:18080] [--token-file admin-token]'
+const { stdin: input, stdout: output } = process
+let base, token
+try {
+  const args = process.argv.slice(2).map((arg) => ['-url', '-token-file'].includes(arg) ? '-' + arg : arg)
+  const { values } = parseArgs({ args, options: {
+    url: { type: 'string' }, 'token-file': { type: 'string' }, help: { type: 'boolean', short: 'h' },
+  } })
+  if (values.help) {
+    console.log(usage + '\n也可设置 LOOM_SERVER_URL、LOOM_ADMIN_TOKEN_FILE 或 LOOM_ADMIN_TOKEN。')
+    process.exit(0)
+  }
+  if (!input.isTTY || !output.isTTY) throw new Error('请在交互式终端运行。')
+  base = new URL(values.url || process.env.LOOM_SERVER_URL || 'http://127.0.0.1:18080')
+  if (base.username || base.password || base.search || base.hash ||
+    !(base.protocol === 'https:' || (base.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname)))) {
+    throw new Error('请使用本机 HTTP 或 HTTPS 地址。')
+  }
+  const file = values['token-file'] || process.env.LOOM_ADMIN_TOKEN_FILE
+  if (file) token = await readFile(file, 'utf8')
+  else token = process.env.LOOM_ADMIN_TOKEN ||
+    await readFile('server/data/admin-token', 'utf8').catch((error) => {
+      if (error.code !== 'ENOENT') throw error
+      return readFile(join(process.env.XDG_STATE_HOME || join(homedir(), '.local/state'), 'loom/admin-token'), 'utf8')
+    })
+  token = token.trim()
+  if (!token) throw new Error('管理令牌为空。')
+} catch (error) {
+  console.error(error.message + '\n' + usage)
+  process.exit(1)
+}
+
+async function api(path, body) {
+  const url = new URL(base)
+  url.pathname = base.pathname.replace(/\/+$/, '') + '/admin/api/' + path
+  const response = await fetch(url, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'X-Admin-Token': token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    redirect: 'error',
+    signal: AbortSignal.timeout(8000),
+  })
+  const data = await response.json().catch(() => null)
+  if (!response.ok || !data) throw new Error(data?.message || '管理 API 返回 HTTP ' + response.status)
+  return data
+}
+
+const pages = [
+  { name: '总览', route: 'overview' },
+  { name: '用户', route: 'users', items: 'users', label: (u) => u.display_name || u.custom_id || '用户 ' + u.uid },
+  { name: '会话', route: 'conversations', items: 'conversations', label: (c) => c.cid },
+  { name: '群组', route: 'groups', items: 'groups', label: (g) => g.name || g.group_no },
+  { name: '在线', route: 'online', items: 'clients', label: (u) => u.display_name || u.custom_id || '用户 ' + u.uid },
+  { name: '登录', route: 'logins', items: 'logins', label: (u) => (u.display_name || u.custom_id || u.uid) + ' · ' + u.state_text },
+  { name: '黑名单', route: 'logins', items: 'blacklist', label: (u) => (u.display_name || u.custom_id || u.uid) + (u.active ? ' · 生效中' : ' · 已解除') },
+]
+const labels = {
+  version: '版本', milestone: '里程碑', uptime_sec: '已运行（秒）', users: '用户数', users_revoked: '已撤销用户',
+  devices: '设备', online: '在线', conversations: '会话数', messages: '消息数', groups: '群组数', files: '文件数', db_bytes: '数据库字节数',
+  uid: '用户 UID', display_name: '显示名', custom_id: '账号 ID', bio: '简介', status: '状态码', created_at: '创建时间',
+  last_seen: '最近活动', sent: '已发消息', cid: '会话 ID', kind: '类型', msgs: '消息数', max_seq: '最新序号',
+  last: '最后一条', last_at: '最后活动', group_no: '群号', owner_uid: '群主 UID', member_count: '成员人数',
+  max_members: '成员上限', mute_all: '全员禁言', name: '名称', notice: '公告', device_id: '设备 ID', device_name: '设备名',
+  device_class: '设备类型', platform: '平台', ip: 'IP', active: '生效中', state_text: '登录状态', reason: '原因',
+  login_at: '登录时间', seen_at: '最近活动', logout_at: '退出时间', approved_at: '解除时间',
+}
+let tab = 0, cursor = 0, top = 0, filter = '', notice = '', data = null, form = null, result = null, actions = null
+let busy = false, stopped = false
+const page = () => pages[tab]
+const clean = (value) => String(value ?? '').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ')
+const cells = (char) => /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff01-\uff60]|\p{Extended_Pictographic}/u.test(char) ? 2 : 1
+const limit = (value, min, max) => Math.min(max, Math.max(min, value))
+const text = (value) => value === true ? '是' : value === false ? '否' : value ?? '—'
+function lines(value, width) {
+  const out = ['']
+  let used = 0
+  for (const char of clean(value)) {
+    const size = cells(char)
+    if (used + size > width) { out.push(''); used = 0 }
+    out[out.length - 1] += char
+    used += size
+  }
+  return out
+}
+function fit(value, width) {
+  const first = lines(value, width)[0]
+  return first + ' '.repeat(width - Array.from(first).reduce((sum, char) => sum + cells(char), 0))
+}
+function list() {
+  const items = data?.[page().items] || []
+  return filter ? items.filter((row) => JSON.stringify(row).toLowerCase().includes(filter.toLowerCase())) : items
+}
+function info(row) {
+  return Object.entries(row || {}).filter(([key]) => labels[key]).map(([key, value]) => {
+    if ((key.endsWith('_at') || key === 'last_seen') && typeof value === 'number') {
+      value = value > 0 ? new Date(value < 1e12 ? value * 1000 : value).toLocaleString('zh-CN') : null
+    }
+    return labels[key] + '  ' + text(value)
+  })
+}
+function render() {
+  if (stopped) return
+  const width = Math.max(4, (output.columns || 80) - 1)
+  const height = output.rows || 24
+  const header = lines('Loom Server  ' + pages.map((p, i) => i === tab ? '[' + p.name + ']' : p.name).join(' '), width)
+  const footer = (form ? ['Enter 确认 · Esc 取消 · Ctrl+U 清空']
+    : result ? ['PgUp/PgDn 翻页 · Enter 关闭']
+      : actions ? ['↑↓ 选操作 · Enter 继续 · Esc 返回']
+        : ['Tab 切页 · ↑↓ 选择 · Enter 操作', '/ 搜索 · PgUp/PgDn 滚动 · R 刷新 · Q 退出']).flatMap((line) => lines(line, width))
+  const status = notice ? lines(notice, width).slice(0, 2) : []
+  const available = Math.max(1, height - header.length - footer.length - status.length - 2)
+  let body
+  if (form) {
+    const heading = lines(form.title, width)
+    const field = lines(form.fields[form.step], width)
+    const value = lines('› ' + form.value + '▏', width).slice(-Math.max(1, available - heading.length - field.length - 1))
+    body = [...heading, '', ...field, ...value]
+  } else if (result) {
+    const content = result.flatMap((line) => lines(line, width))
+    top = limit(top, 0, Math.max(0, content.length - available))
+    body = content.slice(top, top + available)
+  } else if (actions) {
+    const start = limit(actions.index, 0, Math.max(0, actions.items.length - available))
+    body = actions.items.slice(start, start + available).map((item, i) =>
+      fit((start + i === actions.index ? '› ' : '  ') + item.title, width))
+  } else {
+    const items = list()
+    const split = Boolean(page().items) && width >= 74
+    const listWidth = split ? Math.floor(width * 0.38) : width
+    const listRows = split ? available : Math.max(1, Math.min(5, Math.floor(available / 3)))
+    const start = limit(cursor - Math.floor(listRows / 2), 0, Math.max(0, items.length - listRows))
+    const rows = items.slice(start, start + listRows).map((row, i) =>
+      fit((start + i === cursor ? '› ' : '  ') + page().label(row), listWidth))
+    const detailWidth = split ? width - listWidth - 3 : width
+    const detailHeight = split || !rows.length ? available : Math.max(1, available - rows.length - 1)
+    const details = (page().items ? info(items[cursor]) : info(data)).flatMap((line) => lines(line, detailWidth))
+    top = limit(top, 0, Math.max(0, details.length - detailHeight))
+    const visible = details.slice(top, top + detailHeight)
+    if (split) body = Array.from({ length: Math.max(rows.length, visible.length) }, (_, i) =>
+      (rows[i] || ' '.repeat(listWidth)) + ' │ ' + (visible[i] || ''))
+    else body = rows.length ? [...rows, fit(`─ ${cursor + 1}/${items.length} ` + '─'.repeat(width), width), ...visible]
+      : visible.length ? visible : [busy ? '正在连接…' : data ? '暂无记录' : '按 R 重试连接']
+  }
+  output.write('\x1b[H\x1b[2J' + [...header, '', ...body.slice(0, available), '', ...status, ...footer].slice(0, height).join('\r\n'))
+}
+
+async function refresh() {
+  busy = true
+  render()
+  try {
+    data = await api(page().route)
+    cursor = limit(cursor, 0, Math.max(0, list().length - 1))
+    return true
+  } catch (error) {
+    notice = error.message
+    return false
+  }
+  finally { busy = false; render() }
+}
+
+function edit(title, fields, submit) {
+  form = { title, fields, submit, step: 0, value: '', values: [] }
+  notice = ''
+}
+function confirm(title, submit) {
+  edit(title, ['输入 YES 确认，Esc 取消。'], async ([value]) => {
+    if (value !== 'YES') throw new Error('没有执行，请输入大写 YES 或按 Esc 取消。')
+    return submit()
+  })
+}
+function show(lines) {
+  result = lines
+  top = 0
+}
+function actionMenu() {
+  const row = list()[cursor]
+  const post = (title, route, body, done) => ({ title, run: () =>
+    confirm(title, async () => { const reply = await api(route, body); done?.(reply) }) })
+  let items = []
+  if (tab === 0 || tab === 1) items = [
+    { title: '新建账号（激活码）', run: () => edit('新建账号', ['账号 ID（必填）', '显示名（可留空）'], async ([id, name]) => {
+      if (!id) throw new Error('请输入账号 ID。')
+      const d = await api('users', { custom_id: id, display_name: name })
+      show(['账号 ' + d.custom_id, '一次性激活码（关闭后不再显示）', d.activation_code])
+    }) },
+    { title: '生成访问密钥', run: () => edit('生成一把访问密钥', ['显示名（可留空）'], async ([name]) => {
+      const d = await api('keygen', { names: name, count: 1 })
+      show(['访问密钥（关闭后不再显示）', ...d.keys.map((item) => item.key)])
+    }) },
+  ]
+  const subject = row ? ' · ' + clean(page().label(row)) : ''
+  if (tab === 1 && row) items.push(
+    post('签发密码重置码' + subject, 'users/reset-password', { uid: row.uid },
+      (d) => show(['一次性密码重置码（关闭后不再显示）', d.reset_code])),
+    post('解绑设备' + subject, 'unbind', { uid: row.uid }),
+    post('移除访问密钥' + subject, 'revoke', { uid: row.uid }),
+  )
+  if (tab === 2 && row) items.push(post('永久删除会话' + subject, 'delete-conversation', { cid: row.cid }))
+  if (tab === 4 && row) items.push(post('断开在线连接' + subject, 'kick', { uid: row.uid, reason: '管理员操作' }))
+  if (tab === 5 && row) items.push(post('撤销登录' + subject, 'logins/revoke', { id: row.id, reason: '管理员操作' }))
+  if (tab === 6 && row?.active) items.push(post('解除黑名单' + subject, 'blacklist/approve', { id: row.id }))
+  if (tab === 0) items.push(post('撤销全部访问密钥', 'revoke-all', {}))
+  if (items.length) actions = { items, index: 0 }
+  else notice = row ? '此页可查看详情。' : '暂无可操作的记录。'
+}
+async function submitForm() {
+  const draft = form
+  draft.values[draft.step] = draft.value.trim()
+  if (draft.step < draft.fields.length - 1) {
+    draft.step++
+    draft.value = draft.values[draft.step] || ''
+    return render()
+  }
+  busy = true
+  notice = '正在提交…'
+  render()
+  try {
+    await draft.submit(draft.values)
+    form = null
+    notice = '正在刷新…'
+    notice = await refresh() ? '操作完成' : '操作已完成，刷新失败：' + notice
+  } catch (error) { notice = error.message }
+  finally { busy = false; render() }
+}
+function stop() {
+  if (stopped) return
+  stopped = true
+  input.setRawMode(false)
+  output.write('\x1b[?25h\x1b[?1049l')
+  process.exit(0)
+}
+
+process.on('SIGINT', stop)
+process.on('SIGTERM', stop)
+output.on('resize', render)
+emitKeypressEvents(input)
+input.setRawMode(true)
+output.write('\x1b[?1049h\x1b[?25l')
+input.on('keypress', (character, key = {}) => {
+  if ((key.ctrl && key.name === 'c') || (!form && character?.toLowerCase() === 'q')) return stop()
+  if (busy) return
+  if (form) {
+    if (key.name === 'escape') { form = null; notice = '' }
+    else if (key.name === 'return') return void submitForm()
+    else if (key.ctrl && key.name === 'u') form.value = ''
+    else if (key.name === 'backspace') form.value = Array.from(form.value).slice(0, -1).join('')
+    else if (character && !key.ctrl && !key.meta) form.value = (form.value + clean(character)).slice(0, 200)
+  } else if (result) {
+    if (key.name === 'escape' || key.name === 'return') { result = null; top = 0 }
+    else if (key.name === 'pageup' || key.name === 'pagedown') top += (key.name === 'pageup' ? -1 : 1) * 5
+  } else if (actions) {
+    if (key.name === 'escape') actions = null
+    else if (key.name === 'return') { const item = actions.items[actions.index]; actions = null; item.run() }
+    else if (key.name === 'up' || key.name === 'down') actions.index = limit(actions.index + (key.name === 'up' ? -1 : 1), 0, actions.items.length - 1)
+  } else if (key.name === 'tab') {
+    tab = (tab + (key.shift ? pages.length - 1 : 1)) % pages.length
+    cursor = 0; top = 0; filter = ''; data = null; notice = ''
+    return void refresh()
+  } else if (key.name === 'return') actionMenu()
+  else if (key.name === 'up' || key.name === 'down') {
+    cursor = limit(cursor + (key.name === 'up' ? -1 : 1), 0, Math.max(0, list().length - 1))
+    top = 0
+  } else if (key.name === 'pageup' || key.name === 'pagedown') top += (key.name === 'pageup' ? -1 : 1) * 5
+  else if (character === '/' && page().items) edit('搜索当前页', ['输入用户名、ID 或关键词，留空清除。'], async ([value]) => {
+    filter = value; cursor = 0; top = 0
+  })
+  else if (character?.toLowerCase() === 'r') { notice = ''; return void refresh() }
+  render()
+})
+input.resume()
+await refresh()

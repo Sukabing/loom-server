@@ -58,10 +58,12 @@ curl -fsS https://loom.example.com/health
 curl -sS -o /dev/null -w '%{http_code}\n' https://loom.example.com/admin
 ```
 
-管理台用 SSH 本地转发。然后在本机浏览器打开 `http://127.0.0.1:18080/admin`。首次启动默认将管理令牌写入云主机的 `/var/lib/loom/admin-token`，日志记录路径。若设置了 `LOOM_ADMIN_TOKEN`，从你的密钥存储读取已配置的值。
+管理优先使用 `loom-server-tui`。可 SSH 登录服务器，用有权读取 `/var/lib/loom/admin-token` 的运维账号运行控制台。也可建立下面的 SSH 转发，在本机运行 TUI，并指定本地密钥存储中的令牌文件。浏览器入口默认关闭。
 
 ```sh
 ssh -N -L 18080:127.0.0.1:18080 operator@loom.example.com
+# 另一个本机终端
+loom-server-tui --url http://127.0.0.1:18080 --token-file /path/to/admin-token
 ```
 
 切换 DNS 或客户端地址前，用两个测试账号验证登录、已登录客户端的能力探测、实时消息双向收发、历史每次加载 10 条、上传下载、输入状态和在线状态。将 DSH 的 Loom 服务端地址切换为 `https://实际域名`，用专用 Agent 账号验证文字和附件合并回复，确认离线状态会拦截主动搭话。后台推送若启用，在真实 Android 设备上单独验收。
