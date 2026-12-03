@@ -149,7 +149,7 @@ func (s *Server) routes() http.Handler {
 				"multi_device", "friend_request", "friend_block",
 				"unread_count", "pin_mute", "read_receipt",
 				"group_chat", "group_role", "group_mute",
-				"message_recall", "mention",
+				"message_recall", "message_edit", "message_search", "mention",
 				"media_upload", "space_post", "space_like", "space_comment",
 				"profile_avatar", "profile_bio", "friend_avatar",
 				"typing", "server_status", "server_notices", "user_online", "custom_id",
@@ -201,6 +201,9 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("PATCH /api/me", s.requireAuth(s.handlePatchMe))
 	mux.HandleFunc("POST /api/peers/resolve", s.requireAuth(s.handleResolve))
 	mux.HandleFunc("GET /api/conversations", s.requireAuth(s.handleConversations))
+	mux.HandleFunc("GET /api/conversations/{cid}/messages/search", s.requireAuth(s.handleSearchMessages))
+	mux.HandleFunc("GET /api/conversations/{cid}/messages/{id}", s.requireAuth(s.handleGetMessage))
+	mux.HandleFunc("PATCH /api/conversations/{cid}/messages/{id}", s.requireAuth(s.handleEditMessage))
 	mux.HandleFunc("GET /api/conversations/{cid}/messages", s.requireAuth(s.handleMessages))
 	// 输入状态：谁在打字。老客户端不认识它，靠 /api/capabilities 探测。
 	mux.HandleFunc("GET /api/conversations/{cid}/typing", s.requireAuth(s.handleTypingSnapshot))

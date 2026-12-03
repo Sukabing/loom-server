@@ -263,6 +263,12 @@ func (s *Store) migrate() error {
 			return err
 		}
 	}
+	if !s.hasColumn("messages", "edited_at") {
+		if _, err := s.db.Exec("ALTER TABLE messages ADD COLUMN edited_at INTEGER NOT NULL DEFAULT 0"); err != nil {
+			return err
+		}
+	}
+
 	// M2：消息加撤回字段
 	if !s.hasColumn("messages", "status") {
 		if _, err := s.db.Exec(`ALTER TABLE messages ADD COLUMN status INTEGER NOT NULL DEFAULT 0`); err != nil {
