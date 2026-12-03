@@ -1,5 +1,33 @@
 # Loom 单机上云与升级
 
+## 一键部署、停用和卸载
+
+在运行 systemd 的 Linux 主机上，从 [GitHub Releases](https://github.com/Sukabing/loom-server/releases) 下载与主机架构匹配的 `loom-server-linux-amd64-systemd.tar.gz` 或 `loom-server-linux-arm64-systemd.tar.gz`。完整解压，进入解压目录后运行对应命令。安装和启动需要 `curl`，首次安装还需要 `openssl`。
+
+| 操作 | 命令 |
+| --- | --- |
+| 安装或升级 | `sudo bash deploy.sh` |
+| 查看服务状态 | `sudo bash deploy.sh status` |
+| 停止并关闭开机启动 | `sudo bash deploy.sh stop` |
+| 重新启动并恢复开机启动 | `sudo bash deploy.sh start` |
+| 卸载程序和 systemd 服务 | `sudo bash deploy.sh uninstall` |
+
+安装会创建专用运行账号，配置并启动服务，检查 `http://127.0.0.1:18080/health`。首次安装生成独立的服务端密钥，升级复用现有配置。停用和卸载保留 `/etc/loom` 和 `/var/lib/loom`，包括账号、消息、附件和快照。保留解压目录里的 `deploy.sh`，便于后续管理。
+
+已有备份后再升级。标准布局可用脚本升级，自定义 systemd unit、反向代理、域名和迁移请按下文处理。启动检查失败时，脚本会停用服务并保留数据和上一份程序，回退仍须使用配套的数据快照。
+
+已有 Docker Compose 环境也可以使用本仓库的现有配置。按 `deploy/cloud/server.env.example` 配置服务端密钥，并提供实际的 `LOOM_DOMAIN`。
+
+```sh
+docker compose --env-file /path/to/loom.env -f deploy/docker-compose.yml up -d --build
+docker compose --env-file /path/to/loom.env -f deploy/docker-compose.yml stop
+docker compose --env-file /path/to/loom.env -f deploy/docker-compose.yml down
+```
+
+`down` 移除容器，保留 `deploy/data/` 中的绑定目录。
+
+## 手工部署与迁移
+
 按 [README](../../README.md) 构建服务端，使用 [systemd unit](../loom.service) 和本目录模板。首选 Linux amd64、4 vCPU、4 GB RAM、SSD，云主机若已有其他服务，切流前保留约 500 MB 可用内存并复测。Loom 使用单机 SQLite 和本地附件目录。DSH 与模型可以在另一台机器，通过 HTTPS 连到 Loom。
 
 ## 准备

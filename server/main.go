@@ -22,7 +22,7 @@ import (
 // 版本标识。改里程碑时同步改这两个值，登录响应会带出去，
 // 客户端能立刻看出「服务端是不是新的」。
 const (
-	AppVersion = "1.3.0"
+	AppVersion = "1.3.1"
 	Milestone  = "M8"
 )
 
