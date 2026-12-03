@@ -87,6 +87,7 @@ type Message struct {
 	CreatedAt   int64  `json:"created_at"`
 	Status      int    `json:"status"`      // 0 正常 1 已撤回
 	RecalledBy  int64  `json:"recalled_by"` // 谁撤的
+	EditedAt    int64  `json:"edited_at,omitempty"`
 	RecalledAt  int64  `json:"recalled_at"`
 }
 
@@ -579,17 +580,17 @@ SELECT m.id, m.conversation_id, m.seq, m.from_uid, COALESCE(u.alias,''), COALESC
        COALESCE(u.display_name,''),
        CASE WHEN COALESCE(u.profile_public,1) = 1 THEN COALESCE(u.avatar,'') ELSE '' END,
        m.client_msg_id, m.kind, m.content, m.created_at,
-       COALESCE(m.status,0), COALESCE(m.recalled_by,0), COALESCE(m.recalled_at,0)
+       COALESCE(m.status,0), COALESCE(m.recalled_by,0), COALESCE(m.recalled_at,0), m.edited_at
   FROM messages m LEFT JOIN users u ON u.uid = m.from_uid`
 
 // scanMessage 读一行消息，并统一处理撤回脱敏。
 // 放在这里而不是各查询里各写一遍：漏一处就等于把撤回过的话又发给了客户端。
-func scanMessage(rows *sql.Rows) (Message, error) {
+func scanMessage(rows interface{ Scan(...any) error }) (Message, error) {
 	var m Message
 	if err := rows.Scan(&m.ID, &m.ConversationID, &m.Seq, &m.FromUID, &m.FromAlias, &m.FromCustomID,
 		&m.FromName, &m.FromAvatar,
 		&m.ClientMsgID, &m.Kind, &m.Content, &m.CreatedAt,
-		&m.Status, &m.RecalledBy, &m.RecalledAt); err != nil {
+		&m.Status, &m.RecalledBy, &m.RecalledAt, &m.EditedAt); err != nil {
 		return m, err
 	}
 	// 已撤回的消息不把原文发出去。库里留着是为了审计，但客户端不该看到。
