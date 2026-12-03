@@ -55,6 +55,21 @@ jobs:
           [ "$GOOS" = "windows" ] && exe=".exe"
           go build -trimpath -buildvcs=false -ldflags="-s -w" \
             -o "../dist/loom-server-${GOOS}-${GOARCH}${exe}" .
+      - name: Package Linux systemd bundle
+        if: matrix.goos == 'linux'
+        env:
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          bash -n deploy/cloud/deploy.sh
+          stage=$(mktemp -d)
+          bundle="loom-server-linux-${GOARCH}-systemd"
+          mkdir "$stage/$bundle"
+          install -m 0755 "dist/loom-server-linux-$GOARCH" "$stage/$bundle/loom-server"
+          install -m 0755 deploy/cloud/deploy.sh "$stage/$bundle/deploy.sh"
+          install -m 0755 bin/loom-server-tui "$stage/$bundle/loom-server-tui"
+          install -m 0644 deploy/loom.service "$stage/$bundle/loom.service"
+          tar -czf "dist/$bundle.tar.gz" -C "$stage" "$bundle"
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

@@ -2,6 +2,10 @@
 
 Loom 的 Go 服务端，使用 SQLite 存储消息与账号数据，并在磁盘上存储附件。
 
+在 Linux 云主机上，从 [GitHub Releases](https://github.com/Sukabing/loom-server/releases) 下载带部署脚本的 `loom-server-linux-*-systemd.tar.gz`。完整解压后进入解压目录，运行 `sudo bash deploy.sh`。同一脚本也支持 `stop`、`start` 和 `uninstall`，停用或卸载会保留数据与配置。[一键部署说明](deploy/cloud/README.md)
+
+## 从源码运行
+
 ```sh
 cd server
 go test ./...
